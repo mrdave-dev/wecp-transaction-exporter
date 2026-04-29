@@ -1,7 +1,7 @@
 {
-  "name": "wecp-expenses",
-  "version": "0.1.0",
-  "description": "Google Apps Script tooling for WECP expense allocation workflow.",
+  "name": "wecp-google-sheets-ledger",
+  "version": "0.2.0",
+  "description": "Google Apps Script ledger and expense allocation tools for WECP.",
   "private": true,
   "scripts": {
     "build": "tsc --project tsconfig.json && cp appsscript.json dist/",

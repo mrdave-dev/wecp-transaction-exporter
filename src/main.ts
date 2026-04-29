@@ -1,10 +1,8 @@
-/**
- * Adds the WECP custom menu when the spreadsheet is opened.
- */
 const SHEET_NAMES = {
   transactions: 'Transactions',
   chartCodes: 'ChartCodes',
   formTemplate: 'FormTemplate',
+  settings: 'Settings',
 } as const;
 
 const TRANSACTION_HEADERS: string[] = [
@@ -22,15 +20,17 @@ const TRANSACTION_HEADERS: string[] = [
   'Notes',
   'Submitted',
   'Submitted At',
-] ;
+  'Source',
+  'Export?',
+];
 
 const TRANSACTION_SAMPLE_ROW: (string | number | boolean | Date)[] = [
   'XXXX1234',
   new Date('2023-09-15'),
   '5648',
   'Read-a-thon supplies',
-  0,
   100.1,
+  0,
   'Posted',
   5825.45,
   '66400',
@@ -39,15 +39,18 @@ const TRANSACTION_SAMPLE_ROW: (string | number | boolean | Date)[] = [
   'Split with classroom supplies',
   false,
   '',
-] ;
+  'Import',
+  false,
+];
 
 const CHART_CODE_TABLE: (string | boolean)[][] = [
   ['Code', 'Description', 'Category Type', 'Is Deposit', 'Notes'],
-  ['40300', 'Fee Refunds', 'Expense', false, 'Matches form row'],
+  ['40300', 'Fee Refunds', 'Expense', false, ''],
+  ['62000', 'Payroll Expense', 'Expense', false, ''],
   ['62200', 'Professional Development', 'Expense', false, ''],
-  ['63000', 'Fundraising: Read a thon', 'Expense', false, 'Fundraising events'],
+  ['63000', 'Fundraising: List Event-', 'Expense', false, ''],
   ['64000', 'School Dist Teacher Consult', 'Expense', false, ''],
-  ['64100', 'In-Out Expense', 'Expense', false, 'Specify in Notes'],
+  ['64100', 'In-Out Expense: Specify-', 'Expense', false, ''],
   ['65000', 'Professional Consult Fees', 'Expense', false, ''],
   ['65100', 'ICC Fees', 'Expense', false, ''],
   ['65200', 'CC Tuition', 'Expense', false, ''],
@@ -58,7 +61,7 @@ const CHART_CODE_TABLE: (string | boolean)[][] = [
   ['66400', 'Toys/Equipment Expense', 'Expense', false, ''],
   ['66500', 'Fieldtrips', 'Expense', false, ''],
   ['67000', 'Sunshine Fund', 'Expense', false, ''],
-  ['67100', 'Membership Events', 'Expense', false, ''],
+  ['67100', 'Membership/Events', 'Expense', false, ''],
   ['67200', 'Meetings and Speakers', 'Expense', false, ''],
   ['68000', 'Rent', 'Expense', false, ''],
   ['68100', 'Utilities/Storage', 'Expense', false, ''],
@@ -71,43 +74,37 @@ const CHART_CODE_TABLE: (string | boolean)[][] = [
   ['90000', 'Incoming Deposit', 'Income', true, 'Blocked from expense allocation'],
 ];
 
-const FORM_TEMPLATE_HEADER_ROWS: (string | number)[][] = [
-  ['Co-op Name', '', '{{CoopName}}'],
-  ['Expense Allocation', '', ''],
-  ['Name', '', '{{PreparedBy}}', '', 'Total', '{{TotalAmount}}'],
-  ['Date', '', '{{ReportDate}}'],
-  ['Check #', '', '{{CheckNumber}}', '', 'Amount', '{{CheckAmount}}'],
-];
-
-const FORM_TEMPLATE_TABLE_ROWS: (string | number)[][] = [
-  ['Expense Code', 'Expense Description', 'Amount'],
-  ['40300', 'Fee Refunds', ''],
-  ['62200', 'Professional Development', ''],
-  ['63000', 'Fundraising: List Event- Read a thon', ''],
-  ['64000', 'School Dist Teacher Consult', ''],
-  ['64100', 'In-Out Expense: Specify-', ''],
-  ['65000', 'Professional Consult Fees', ''],
-  ['65100', 'ICC Fees', ''],
-  ['65200', 'CC Tuition', ''],
-  ['65500', 'Legal/License Fees', ''],
-  ['66000', 'Curriculum Expenses', ''],
-  ['66200', 'Other Supplies', ''],
-  ['66300', 'Class Enrichment Prof.', ''],
-  ['66400', 'Toys/Equipment Expense', ''],
-  ['66500', 'Fieldtrips', ''],
-  ['67000', 'Sunshine Fund', ''],
-  ['67100', 'Membership Events', ''],
-  ['67200', 'Meetings and Speakers', ''],
-  ['68000', 'Rent', ''],
-  ['68100', 'Utilities/Storage', ''],
-  ['68200', 'Telephone', ''],
-  ['68300', 'Maintenance Expenses', ''],
-  ['69000', 'Office Supplies', ''],
-  ['69100', 'Promotion & Marketing', ''],
-  ['69200', 'Website/Publ. Expense', ''],
-  ['69300', 'Insurance', ''],
-  ['Reserve', 'Specify-', ''],
-  ['Other', 'Specify-', ''],
+// Expense codes in the order they appear on the physical form.
+// Nulls represent blank spacer rows between groups.
+const EXPENSE_FORM_ROWS: ([string, string] | null)[] = [
+  ['40300', 'Fee Refunds'],
+  ['62000', 'Payroll Expense'],
+  ['62200', 'Professional Development'],
+  ['63000', 'Fundraising: List Event-'],
+  null,
+  ['64000', 'School Dist Teacher Consult'],
+  ['64100', 'In-Out Expense: Specify-'],
+  null,
+  ['65000', 'Professional Consult Fees'],
+  ['65100', 'ICC Fees'],
+  ['65200', 'CC Tuition'],
+  ['65500', 'Legal/License Fees'],
+  ['66000', 'Curriculum Expenses'],
+  ['66200', 'Other Supplies'],
+  ['66300', 'Class Enrichment Prof.'],
+  ['66400', 'Toys/Equipment Expense'],
+  ['66500', 'Fieldtrips'],
+  ['67000', 'Sunshine Fund'],
+  ['67100', 'Membership/Events'],
+  ['67200', 'Meetings and Speakers'],
+  ['68000', 'Rent'],
+  ['68100', 'Utilities/Storage'],
+  ['68200', 'Telephone'],
+  ['68300', 'Maintenance Expenses'],
+  ['69000', 'Office Supplies'],
+  ['69100', 'Promotion & Marketing'],
+  ['69200', 'Website/Publ. Expense'],
+  ['69300', 'Insurance'],
 ];
 
 const SOURCE_TRANSACTION_HEADERS = [
@@ -136,6 +133,8 @@ const TRANSACTION_COLUMNS = {
   notes: TRANSACTION_HEADERS.indexOf('Notes') + 1,
   submitted: TRANSACTION_HEADERS.indexOf('Submitted') + 1,
   submittedAt: TRANSACTION_HEADERS.indexOf('Submitted At') + 1,
+  source: TRANSACTION_HEADERS.indexOf('Source') + 1,
+  exportFlag: TRANSACTION_HEADERS.indexOf('Export?') + 1,
 } as const;
 
 type CsvImportPayload = {
@@ -148,6 +147,8 @@ type ImportResult = {
   filename: string;
   totalRows: number;
   importedRows: number;
+  updatedRows: number;
+  reconciledRows: number;
   duplicateRows: number;
   skippedRows: number;
   errors: string[];
@@ -155,6 +156,7 @@ type ImportResult = {
 
 type NormalizedTransactionRow = {
   key: string;
+  reconciliationKey: string;
   values: (string | number | boolean | Date)[];
 };
 
@@ -177,32 +179,41 @@ type ChartCodeCache = ChartCodeLookup & {
   updatedAt: number;
 };
 
+type ExistingTransaction = {
+  rowIndex: number;
+  status: string;
+  source: string;
+};
+
 const CHART_CODE_CACHE_TTL_MS = 5 * 60 * 1000;
 
 let chartCodeCache: ChartCodeCache | null = null;
 
+// ─── Menu & Sidebar ────────────────────────────────────────────────────────
+
 function onOpen(): void {
   SpreadsheetApp.getUi()
     .createMenu('WECP')
-    .addItem('Launch Expense Tools', 'showWelcomeSidebar')
     .addItem('Import Transactions', 'showImportDialog')
+    .addItem('Export Selected', 'exportSelectedTransactions')
+    .addItem('Clear Export Flags', 'clearExportFlags')
+    .addSeparator()
     .addItem('Setup Workbook Tabs', 'setupWorkbookScaffold')
     .addToUi();
 }
 
-/**
- * Placeholder sidebar to verify deployment wiring.
- */
 function showWelcomeSidebar(): void {
   const html = HtmlService.createHtmlOutput(
     `<div style="padding:16px;font-family:Roboto,Arial,sans-serif;">
-       <h2 style="margin-top:0;">WECP Expenses</h2>
-       <p>This is a stub sidebar. Implementation coming soon.</p>
+       <h2 style="margin-top:0;">WECP Ledger</h2>
+       <p>Use the WECP menu above to import transactions or export selected rows.</p>
      </div>`,
   );
-  html.setTitle('WECP Expenses');
+  html.setTitle('WECP Ledger');
   SpreadsheetApp.getUi().showSidebar(html);
 }
+
+// ─── Import Dialog ─────────────────────────────────────────────────────────
 
 function showImportDialog(): void {
   const html = createImportDialogHtml();
@@ -262,14 +273,12 @@ function createImportDialogHtml(): GoogleAppsScript.HTML.HtmlOutput {
               const summary = result && result.message ? result.message : 'Import complete.';
               let detail = summary;
               if (result) {
-                detail =
-                  summary +
-                  '\\nImported: ' +
-                  result.importedRows +
-                  ', Duplicates: ' +
-                  result.duplicateRows +
-                  ', Skipped: ' +
-                  result.skippedRows;
+                const parts = ['Imported: ' + result.importedRows];
+                if (result.updatedRows > 0) parts.push('Updated: ' + result.updatedRows);
+                if (result.reconciledRows > 0) parts.push('Reconciled: ' + result.reconciledRows);
+                parts.push('Duplicates: ' + result.duplicateRows);
+                if (result.skippedRows > 0) parts.push('Skipped: ' + result.skippedRows);
+                detail = summary + '\n' + parts.join(', ');
               }
               updateStatus(detail, false);
               if (result && Array.isArray(result.errors) && result.errors.length) {
@@ -304,69 +313,35 @@ function createImportDialogHtml(): GoogleAppsScript.HTML.HtmlOutput {
       }
     </script>
     <style>
-      body {
-        font-family: Roboto, Arial, sans-serif;
-        margin: 0;
-        padding: 16px;
-      }
-      .container {
-        display: flex;
-        flex-direction: column;
-        gap: 10px;
-      }
-      h2 {
-        font-size: 18px;
-        margin: 0;
-      }
-      p {
-        margin: 0;
-        font-size: 13px;
-        color: #333;
-      }
-      input[type="file"] {
-        font-size: 13px;
-      }
-      .actions {
-        display: flex;
-        gap: 8px;
-      }
-      button {
-        padding: 6px 12px;
-        font-size: 13px;
-      }
-      .status {
-        min-height: 24px;
-        font-size: 12px;
-        white-space: pre-line;
-      }
-      .status.error {
-        color: #b00020;
-      }
-      .error-list {
-        margin: 6px 0 0;
-        padding-left: 18px;
-        font-size: 12px;
-        color: #b00020;
-      }
+      body { font-family: Roboto, Arial, sans-serif; margin: 0; padding: 16px; }
+      .container { display: flex; flex-direction: column; gap: 10px; }
+      h2 { font-size: 18px; margin: 0; }
+      p { margin: 0; font-size: 13px; color: #333; }
+      input[type="file"] { font-size: 13px; }
+      .actions { display: flex; gap: 8px; }
+      button { padding: 6px 12px; font-size: 13px; }
+      .status { min-height: 24px; font-size: 12px; white-space: pre-line; }
+      .status.error { color: #b00020; }
+      .error-list { margin: 6px 0 0; padding-left: 18px; font-size: 12px; color: #b00020; }
     </style>
   </body>
 </html>`,
   );
   html.setWidth(420);
-  html.setHeight(260);
+  html.setHeight(280);
   html.setSandboxMode(HtmlService.SandboxMode.IFRAME);
   return html;
 }
 
-/**
- * Ensures the Transactions, ChartCodes, and FormTemplate sheets exist with base structure.
- */
+// ─── Workbook Scaffold ─────────────────────────────────────────────────────
+
 function setupWorkbookScaffold(): void {
   const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
   ensureTransactionsSheet(spreadsheet);
   ensureChartCodesSheet(spreadsheet);
   ensureFormTemplateSheet(spreadsheet);
-  spreadsheet.toast('Transactions, ChartCodes, and FormTemplate tabs are ready.', 'WECP Expenses', 5);
+  ensureSettingsSheet(spreadsheet);
+  spreadsheet.toast('Transactions, ChartCodes, FormTemplate, and Settings tabs are ready.', 'WECP Ledger', 5);
 }
 
 function ensureTransactionsSheet(spreadsheet: GoogleAppsScript.Spreadsheet.Spreadsheet): void {
@@ -379,12 +354,15 @@ function ensureTransactionsSheet(spreadsheet: GoogleAppsScript.Spreadsheet.Sprea
 
   if (sheet.getLastRow() < 2) {
     sheet.getRange(2, 1, 1, TRANSACTION_HEADERS.length).setValues([TRANSACTION_SAMPLE_ROW]);
-    sheet.getRange(2, 2).setNumberFormat('yyyy-mm-dd');
-    sheet.getRange(2, 5, 1, 4).setNumberFormat('#,##0.00');
-    sheet.getRange(2, 14).setNumberFormat('yyyy-mm-dd hh:mm');
-    sheet.getRange('M2').insertCheckboxes();
+    sheet.getRange(2, TRANSACTION_COLUMNS.postDate).setNumberFormat('yyyy-mm-dd');
+    sheet.getRange(2, TRANSACTION_COLUMNS.debit, 1, 2).setNumberFormat('#,##0.00');
+    sheet.getRange(2, TRANSACTION_COLUMNS.balance).setNumberFormat('#,##0.00');
+    sheet.getRange(2, TRANSACTION_COLUMNS.submittedAt).setNumberFormat('yyyy-mm-dd hh:mm');
+    sheet.getRange(2, TRANSACTION_COLUMNS.submitted).insertCheckboxes();
+    sheet.getRange(2, TRANSACTION_COLUMNS.exportFlag).insertCheckboxes();
   } else {
-    ensureCheckboxColumn(sheet, 'Submitted', TRANSACTION_HEADERS.indexOf('Submitted') + 1);
+    ensureCheckboxColumn(sheet, 'Submitted', TRANSACTION_COLUMNS.submitted);
+    ensureCheckboxColumn(sheet, 'Export?', TRANSACTION_COLUMNS.exportFlag);
   }
   applyCategoryValidation(spreadsheet);
 }
@@ -403,27 +381,39 @@ function ensureChartCodesSheet(spreadsheet: GoogleAppsScript.Spreadsheet.Spreads
 function ensureFormTemplateSheet(spreadsheet: GoogleAppsScript.Spreadsheet.Spreadsheet): void {
   const sheet = getOrCreateSheet(spreadsheet, SHEET_NAMES.formTemplate);
   sheet.clear();
-  const headerWidth = FORM_TEMPLATE_HEADER_ROWS.reduce((max, row) => Math.max(max, row.length), 0);
-  const paddedHeaderRows = FORM_TEMPLATE_HEADER_ROWS.map((row) => {
-    if (row.length === headerWidth) {
-      return row;
+  writeExpenseFormPair(sheet, 1, '', '', '', '', '', '');
+}
+
+function ensureSettingsSheet(spreadsheet: GoogleAppsScript.Spreadsheet.Spreadsheet): void {
+  const sheet = getOrCreateSheet(spreadsheet, SHEET_NAMES.settings);
+  const existing = sheet.getLastRow();
+  if (existing >= 1) {
+    return;
+  }
+  const headers = ['Key', 'Value', 'Notes'];
+  const rows = [
+    ['CoopName', 'West Edmonds', 'Printed on each expense form'],
+    ['ExportParentFolderId', '', 'Leave blank to save exports to My Drive root'],
+  ];
+  sheet.getRange(1, 1, 1, 3).setValues([headers]).setFontWeight('bold');
+  sheet.getRange(2, 1, rows.length, 3).setValues(rows);
+  sheet.autoResizeColumns(1, 3);
+  sheet.setFrozenRows(1);
+}
+
+function readSetting(key: string): string {
+  const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = spreadsheet.getSheetByName(SHEET_NAMES.settings);
+  if (!sheet || sheet.getLastRow() < 2) {
+    return '';
+  }
+  const data = sheet.getRange(2, 1, sheet.getLastRow() - 1, 2).getValues();
+  for (const row of data) {
+    if (toTrimmedString(row[0]) === key) {
+      return toTrimmedString(row[1]);
     }
-    const paddedRow = row.slice();
-    while (paddedRow.length < headerWidth) {
-      paddedRow.push('');
-    }
-    return paddedRow;
-  });
-  sheet.getRange(1, 1, paddedHeaderRows.length, headerWidth).setValues(paddedHeaderRows);
-  const tableStartRow = FORM_TEMPLATE_HEADER_ROWS.length + 2;
-  sheet.getRange(tableStartRow, 1, FORM_TEMPLATE_TABLE_ROWS.length, FORM_TEMPLATE_TABLE_ROWS[0].length).setValues(
-    FORM_TEMPLATE_TABLE_ROWS,
-  );
-  sheet.getRange(tableStartRow, 1, 1, FORM_TEMPLATE_TABLE_ROWS[0].length).setFontWeight('bold');
-  sheet.setColumnWidths(1, FORM_TEMPLATE_TABLE_ROWS[0].length, 200);
-  sheet.getRange(tableStartRow + 1, 3, FORM_TEMPLATE_TABLE_ROWS.length - 1, 1).setNumberFormat('#,##0.00');
-  sheet.setFrozenRows(tableStartRow - 1);
-  sheet.autoResizeColumns(1, 2);
+  }
+  return '';
 }
 
 function getOrCreateSheet(
@@ -443,6 +433,8 @@ function ensureCheckboxColumn(sheet: GoogleAppsScript.Spreadsheet.Sheet, header:
     sheet.getRange(2, columnIndex, lastRow - 1, 1).insertCheckboxes();
   }
 }
+
+// ─── onEdit Trigger ────────────────────────────────────────────────────────
 
 function onEdit(e: GoogleAppsScript.Events.SheetsOnEdit): void {
   if (!e || !e.range) {
@@ -464,21 +456,47 @@ function onEdit(e: GoogleAppsScript.Events.SheetsOnEdit): void {
 
   const firstColumn = e.range.getColumn();
   const lastColumn = firstColumn + e.range.getNumColumns() - 1;
+
   const affectsCategoryCode =
     firstColumn <= TRANSACTION_COLUMNS.categoryCode && lastColumn >= TRANSACTION_COLUMNS.categoryCode;
   const affectsCategoryDescription =
     firstColumn <= TRANSACTION_COLUMNS.categoryDescription &&
     lastColumn >= TRANSACTION_COLUMNS.categoryDescription;
-
-  if (!affectsCategoryCode && !affectsCategoryDescription) {
-    return;
-  }
+  const affectsSubmitted =
+    firstColumn <= TRANSACTION_COLUMNS.submitted && lastColumn >= TRANSACTION_COLUMNS.submitted;
 
   try {
-    handleCategoryFieldsEdit(sheet, e.range);
+    if (affectsCategoryCode || affectsCategoryDescription) {
+      handleCategoryFieldsEdit(sheet, e.range);
+    }
+    if (affectsSubmitted) {
+      handleSubmittedEdit(sheet, e.range);
+    }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    spreadsheet.toast(message, 'WECP Expenses', 5);
+    spreadsheet.toast(message, 'WECP Ledger', 5);
+  }
+}
+
+function handleSubmittedEdit(
+  sheet: GoogleAppsScript.Spreadsheet.Sheet,
+  editedRange: GoogleAppsScript.Spreadsheet.Range,
+): void {
+  const startRow = editedRange.getRow();
+  const numRows = editedRange.getNumRows();
+  for (let offset = 0; offset < numRows; offset += 1) {
+    const rowIndex = startRow + offset;
+    if (rowIndex < 2) {
+      continue;
+    }
+    const submittedCell = sheet.getRange(rowIndex, TRANSACTION_COLUMNS.submitted);
+    const submittedAtCell = sheet.getRange(rowIndex, TRANSACTION_COLUMNS.submittedAt);
+    const checked = toBoolean(submittedCell.getValue());
+    if (checked) {
+      submittedAtCell.setValue(new Date()).setNumberFormat('yyyy-mm-dd hh:mm');
+    } else {
+      submittedAtCell.clearContent();
+    }
   }
 }
 
@@ -581,9 +599,11 @@ function handleCategoryFieldsEdit(
 
   if (messages.size > 0) {
     const combined = Array.from(messages).join('\n');
-    spreadsheet.toast(combined, 'WECP Expenses', 6);
+    spreadsheet.toast(combined, 'WECP Ledger', 6);
   }
 }
+
+// ─── Category Validation ───────────────────────────────────────────────────
 
 function applyCategoryValidation(spreadsheet: GoogleAppsScript.Spreadsheet.Spreadsheet): void {
   const transactionsSheet = spreadsheet.getSheetByName(SHEET_NAMES.transactions);
@@ -687,9 +707,7 @@ function loadChartCodeEntries(
   return { mapByCode, mapByDescription };
 }
 
-function isDepositTransaction(debit: number, credit: number): boolean {
-  return Math.abs(credit) > 0 && Math.abs(debit) === 0;
-}
+// ─── CSV Import ────────────────────────────────────────────────────────────
 
 function processImportedCsv(payload: CsvImportPayload): ImportResult {
   if (!payload || !payload.content) {
@@ -702,7 +720,7 @@ function processImportedCsv(payload: CsvImportPayload): ImportResult {
     throw new Error('Transactions sheet not found. Run the setup first.');
   }
 
-  const csvContent = payload.content.replace(/^\uFEFF/, '');
+  const csvContent = payload.content.replace(/^﻿/, '');
   const parsedRows = Utilities.parseCsv(csvContent);
   const filteredRows = parsedRows.filter((row) => !isRowEmpty(row));
 
@@ -714,9 +732,12 @@ function processImportedCsv(payload: CsvImportPayload): ImportResult {
   const headerIndex = buildHeaderIndex(headerRow);
   validateSourceHeaders(headerIndex);
 
-  const existingKeys = collectTransactionKeys(sheet);
-  const seenKeys = new Set(existingKeys);
+  const { primaryMap, reconciliationMap } = collectExistingTransactions(sheet);
+  const seenKeys = new Set(primaryMap.keys());
+
   const newRows: (string | number | boolean | Date)[][] = [];
+  let updatedRows = 0;
+  let reconciledRows = 0;
   let duplicateRows = 0;
   let skippedRows = 0;
   const errors: string[] = [];
@@ -729,10 +750,31 @@ function processImportedCsv(payload: CsvImportPayload): ImportResult {
         skippedRows += 1;
         continue;
       }
+
+      const existing = primaryMap.get(normalized.key);
+      if (existing) {
+        if (existing.status.toLowerCase() === 'pending') {
+          updatePendingRow(sheet, existing.rowIndex, normalized.values[TRANSACTION_COLUMNS.status - 1] as string);
+          updatedRows += 1;
+        } else {
+          duplicateRows += 1;
+        }
+        continue;
+      }
+
+      const manualMatch = reconciliationMap.get(normalized.reconciliationKey);
+      if (manualMatch) {
+        reconcileManualRow(sheet, manualMatch.rowIndex, normalized.values);
+        seenKeys.add(normalized.key);
+        reconciledRows += 1;
+        continue;
+      }
+
       if (seenKeys.has(normalized.key)) {
         duplicateRows += 1;
         continue;
       }
+
       seenKeys.add(normalized.key);
       newRows.push(normalized.values);
     } catch (error) {
@@ -758,25 +800,90 @@ function processImportedCsv(payload: CsvImportPayload): ImportResult {
       .getRange(startRow, TRANSACTION_COLUMNS.submittedAt, newRows.length, 1)
       .setNumberFormat('yyyy-mm-dd hh:mm');
     sheet.getRange(startRow, TRANSACTION_COLUMNS.submitted, newRows.length, 1).insertCheckboxes();
+    sheet.getRange(startRow, TRANSACTION_COLUMNS.exportFlag, newRows.length, 1).insertCheckboxes();
   }
   applyCategoryValidation(spreadsheet);
 
   const totalRows = filteredRows.length - 1;
-  const message = `${newRows.length} new row${newRows.length === 1 ? '' : 's'} imported from ${
-    payload.filename
-  }. ${duplicateRows} duplicate${duplicateRows === 1 ? '' : 's'} skipped.`;
+  const parts: string[] = [`${newRows.length} new`];
+  if (updatedRows > 0) parts.push(`${updatedRows} updated`);
+  if (reconciledRows > 0) parts.push(`${reconciledRows} reconciled`);
+  parts.push(`${duplicateRows} duplicate${duplicateRows === 1 ? '' : 's'} skipped`);
+  const message = `${parts.join(', ')} from ${payload.filename}.`;
 
-  spreadsheet.toast(message, 'WECP Import', 5);
+  spreadsheet.toast(message, 'WECP Ledger', 5);
 
   return {
     message,
     filename: payload.filename,
     totalRows,
     importedRows: newRows.length,
+    updatedRows,
+    reconciledRows,
     duplicateRows,
     skippedRows,
     errors,
   };
+}
+
+function collectExistingTransactions(sheet: GoogleAppsScript.Spreadsheet.Sheet): {
+  primaryMap: Map<string, ExistingTransaction>;
+  reconciliationMap: Map<string, ExistingTransaction>;
+} {
+  const primaryMap = new Map<string, ExistingTransaction>();
+  const reconciliationMap = new Map<string, ExistingTransaction>();
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) {
+    return { primaryMap, reconciliationMap };
+  }
+
+  const rows = sheet.getRange(2, 1, lastRow - 1, TRANSACTION_HEADERS.length).getValues();
+
+  rows.forEach((row, index) => {
+    const rowIndex = index + 2;
+    const accountNumber = toTrimmedString(row[TRANSACTION_COLUMNS.accountNumber - 1]);
+    const postDate = parseDateValue(row[TRANSACTION_COLUMNS.postDate - 1] as string | Date);
+    if (!postDate) {
+      return;
+    }
+    const checkNumber = toTrimmedString(row[TRANSACTION_COLUMNS.check - 1]);
+    const description = toTrimmedString(row[TRANSACTION_COLUMNS.description - 1]);
+    const debit = coerceNumber(row[TRANSACTION_COLUMNS.debit - 1]);
+    const credit = coerceNumber(row[TRANSACTION_COLUMNS.credit - 1]);
+    const status = toTrimmedString(row[TRANSACTION_COLUMNS.status - 1]);
+    const source = toTrimmedString(row[TRANSACTION_COLUMNS.source - 1]);
+
+    const key = buildTransactionKey(accountNumber, postDate, description, debit, credit, checkNumber);
+    const entry: ExistingTransaction = { rowIndex, status, source };
+    primaryMap.set(key, entry);
+
+    if (source.toLowerCase() === 'manual') {
+      const recKey = buildReconciliationKey(postDate, description, debit, credit);
+      reconciliationMap.set(recKey, entry);
+    }
+  });
+
+  return { primaryMap, reconciliationMap };
+}
+
+function updatePendingRow(
+  sheet: GoogleAppsScript.Spreadsheet.Sheet,
+  rowIndex: number,
+  newStatus: string,
+): void {
+  sheet.getRange(rowIndex, TRANSACTION_COLUMNS.status).setValue(newStatus);
+}
+
+function reconcileManualRow(
+  sheet: GoogleAppsScript.Spreadsheet.Sheet,
+  rowIndex: number,
+  importedValues: (string | number | boolean | Date)[],
+): void {
+  sheet.getRange(rowIndex, TRANSACTION_COLUMNS.accountNumber).setValue(importedValues[TRANSACTION_COLUMNS.accountNumber - 1]);
+  sheet.getRange(rowIndex, TRANSACTION_COLUMNS.check).setValue(importedValues[TRANSACTION_COLUMNS.check - 1]);
+  sheet.getRange(rowIndex, TRANSACTION_COLUMNS.status).setValue(importedValues[TRANSACTION_COLUMNS.status - 1]);
+  sheet.getRange(rowIndex, TRANSACTION_COLUMNS.balance).setValue(importedValues[TRANSACTION_COLUMNS.balance - 1]);
+  sheet.getRange(rowIndex, TRANSACTION_COLUMNS.source).setValue('Reconciled');
 }
 
 function normalizeTransactionCsvRow(
@@ -810,6 +917,8 @@ function normalizeTransactionCsvRow(
   }
 
   const key = buildTransactionKey(accountNumber, postDate, description, debit, credit, checkNumber);
+  const reconciliationKey = buildReconciliationKey(postDate, description, debit, credit);
+
   const values: (string | number | boolean | Date)[] = [
     accountNumber,
     postDate,
@@ -825,60 +934,293 @@ function normalizeTransactionCsvRow(
     '',
     false,
     '',
+    'Import',
+    false,
   ];
 
-  return { key, values };
+  return { key, reconciliationKey, values };
 }
 
-function buildHeaderIndex(headerRow: string[]): HeaderIndexMap {
-  const map: HeaderIndexMap = new Map();
-  headerRow.forEach((label, index) => {
-    map.set(label.trim(), index);
-  });
-  return map;
-}
+// ─── Export ────────────────────────────────────────────────────────────────
 
-function validateSourceHeaders(headerIndex: HeaderIndexMap): void {
-  const missing = SOURCE_TRANSACTION_HEADERS.filter((column) => !headerIndex.has(column));
-  if (missing.length > 0) {
-    throw new Error(`Missing required column(s): ${missing.join(', ')}`);
-  }
-}
-
-function collectTransactionKeys(sheet: GoogleAppsScript.Spreadsheet.Sheet): Set<string> {
-  const keys = new Set<string>();
-  const lastRow = sheet.getLastRow();
-  if (lastRow < 2) {
-    return keys;
+function exportSelectedTransactions(): void {
+  const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = spreadsheet.getSheetByName(SHEET_NAMES.transactions);
+  if (!sheet || sheet.getLastRow() < 2) {
+    spreadsheet.toast('No transactions found.', 'WECP Ledger', 4);
+    return;
   }
 
-  const existingRows = sheet
-    .getRange(2, 1, lastRow - 1, TRANSACTION_HEADERS.length)
-    .getValues();
+  const allRows = sheet.getRange(2, 1, sheet.getLastRow() - 1, TRANSACTION_HEADERS.length).getValues();
+  const selectedRows = allRows.filter((row) => toBoolean(row[TRANSACTION_COLUMNS.exportFlag - 1]));
 
-  existingRows.forEach((row) => {
-    const key = buildTransactionKeyFromExistingRow(row);
-    if (key) {
-      keys.add(key);
+  if (selectedRows.length === 0) {
+    spreadsheet.toast('No rows have Export? checked. Check the Export? column on the rows you want to export.', 'WECP Ledger', 5);
+    return;
+  }
+
+  const expenseRows = selectedRows.filter(
+    (row) => !isDepositTransaction(coerceNumber(row[TRANSACTION_COLUMNS.debit - 1]), coerceNumber(row[TRANSACTION_COLUMNS.credit - 1])),
+  );
+  const depositRows = selectedRows.filter(
+    (row) => isDepositTransaction(coerceNumber(row[TRANSACTION_COLUMNS.debit - 1]), coerceNumber(row[TRANSACTION_COLUMNS.credit - 1])),
+  );
+
+  const coopName = readSetting('CoopName') || 'West Edmonds';
+  const parentFolderId = readSetting('ExportParentFolderId');
+  const parentFolder = parentFolderId
+    ? DriveApp.getFolderById(parentFolderId)
+    : DriveApp.getRootFolder();
+
+  const now = new Date();
+  const folderName = `WECP Export ${formatExportDate(now)}`;
+  const exportFolder = parentFolder.createFolder(folderName);
+  const pdfFolder = exportFolder.createFolder('pdf');
+
+  let expenseFormCount = 0;
+  let depositCount = 0;
+
+  // Export expenses as paired half-sheet forms
+  for (let i = 0; i < expenseRows.length; i += 2) {
+    const rowA = expenseRows[i];
+    const rowB = expenseRows[i + 1] ?? null;
+
+    const payeeA = toTrimmedString(rowA[TRANSACTION_COLUMNS.description - 1]);
+    const payeeB = rowB ? toTrimmedString(rowB[TRANSACTION_COLUMNS.description - 1]) : '';
+    const dateStr = formatExportDate(now);
+    const filename = rowB
+      ? `WECP Expense ${dateStr} - ${payeeA} & ${payeeB}`
+      : `WECP Expense ${dateStr} - ${payeeA}`;
+
+    const newSs = SpreadsheetApp.create(filename);
+    const formSheet = newSs.getActiveSheet();
+    formSheet.setName('Expense Form');
+
+    writeExpenseFormPair(
+      formSheet,
+      1,
+      coopName,
+      payeeA,
+      toTrimmedString(rowA[TRANSACTION_COLUMNS.check - 1]),
+      formatSheetDate(parseDateValue(rowA[TRANSACTION_COLUMNS.postDate - 1] as string | Date)),
+      formatCurrency(coerceNumber(rowA[TRANSACTION_COLUMNS.debit - 1])),
+      toTrimmedString(rowA[TRANSACTION_COLUMNS.categoryCode - 1]),
+      rowB ? coopName : '',
+      rowB ? payeeB : '',
+      rowB ? toTrimmedString(rowB[TRANSACTION_COLUMNS.check - 1]) : '',
+      rowB ? formatSheetDate(parseDateValue(rowB[TRANSACTION_COLUMNS.postDate - 1] as string | Date)) : '',
+      rowB ? formatCurrency(coerceNumber(rowB[TRANSACTION_COLUMNS.debit - 1])) : '',
+      rowB ? toTrimmedString(rowB[TRANSACTION_COLUMNS.categoryCode - 1]) : '',
+    );
+
+    applyFormPageSetup(formSheet);
+
+    const ssId = newSs.getId();
+    DriveApp.getFileById(ssId).moveTo(exportFolder);
+    exportSheetAsPdf(ssId, filename, pdfFolder);
+
+    expenseFormCount += 1;
+  }
+
+  // Export deposits as a flat table
+  if (depositRows.length > 0) {
+    const depositFilename = `WECP Deposits ${formatExportDate(now)}`;
+    const depositSs = SpreadsheetApp.create(depositFilename);
+    const depositSheet = depositSs.getActiveSheet();
+    depositSheet.setName('Deposits');
+
+    const depositHeaders = ['Date', 'Description', 'Credit', 'Account Number', 'Notes'];
+    depositSheet.getRange(1, 1, 1, depositHeaders.length).setValues([depositHeaders]).setFontWeight('bold');
+
+    const depositData = depositRows.map((row) => [
+      row[TRANSACTION_COLUMNS.postDate - 1],
+      row[TRANSACTION_COLUMNS.description - 1],
+      row[TRANSACTION_COLUMNS.credit - 1],
+      row[TRANSACTION_COLUMNS.accountNumber - 1],
+      row[TRANSACTION_COLUMNS.notes - 1],
+    ]);
+    depositSheet.getRange(2, 1, depositData.length, depositHeaders.length).setValues(depositData);
+    depositSheet.getRange(2, 1, depositData.length, 1).setNumberFormat('yyyy-mm-dd');
+    depositSheet.getRange(2, 3, depositData.length, 1).setNumberFormat('#,##0.00');
+    depositSheet.autoResizeColumns(1, depositHeaders.length);
+
+    const depositSsId = depositSs.getId();
+    DriveApp.getFileById(depositSsId).moveTo(exportFolder);
+    exportSheetAsPdf(depositSsId, depositFilename, pdfFolder);
+    depositCount = depositRows.length;
+  }
+
+  const parts: string[] = [];
+  if (expenseFormCount > 0) parts.push(`${expenseFormCount} expense form${expenseFormCount === 1 ? '' : 's'}`);
+  if (depositCount > 0) parts.push(`${depositCount} deposit${depositCount === 1 ? '' : 's'}`);
+  spreadsheet.toast(
+    `Export complete: ${parts.join(', ')}. Check "${folderName}" in your Drive.`,
+    'WECP Ledger',
+    8,
+  );
+}
+
+function clearExportFlags(): void {
+  const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = spreadsheet.getSheetByName(SHEET_NAMES.transactions);
+  if (!sheet || sheet.getLastRow() < 2) {
+    return;
+  }
+  sheet
+    .getRange(2, TRANSACTION_COLUMNS.exportFlag, sheet.getLastRow() - 1, 1)
+    .setValue(false);
+  spreadsheet.toast('Export flags cleared.', 'WECP Ledger', 3);
+}
+
+// ─── Form Layout Helpers ───────────────────────────────────────────────────
+
+function writeExpenseFormPair(
+  sheet: GoogleAppsScript.Spreadsheet.Sheet,
+  startRow: number,
+  coopNameL: string,
+  payeeL: string,
+  checkL: string,
+  dateL: string,
+  amountL: string,
+  categoryCodeL?: string,
+  coopNameR?: string,
+  payeeR?: string,
+  checkR?: string,
+  dateR?: string,
+  amountR?: string,
+  categoryCodeR?: string,
+): void {
+  sheet.clear();
+
+  // Column widths matching the physical template (in points)
+  sheet.setColumnWidth(1, 130); // A: Account #
+  sheet.setColumnWidth(2, 370); // B: Expense Type
+  sheet.setColumnWidth(3, 100); // C: Amount
+  sheet.setColumnWidth(4, 20);  // D: spacer
+  sheet.setColumnWidth(5, 130); // E: Account #
+  sheet.setColumnWidth(6, 370); // F: Expense Type
+  sheet.setColumnWidth(7, 100); // G: Amount
+
+  const setRow = (r: number, vals: (string | number)[], bold = false): void => {
+    const range = sheet.getRange(r, 1, 1, 7);
+    const full: (string | number)[] = ['', '', '', '', '', '', ''];
+    vals.forEach((v, i) => { full[i] = v; });
+    range.setValues([full]);
+    if (bold) range.setFontWeight('bold');
+  };
+
+  // Row 1: Title
+  sheet.getRange(startRow, 1, 1, 3).merge().setValue('Expense Allocation').setFontWeight('bold').setHorizontalAlignment('center');
+  sheet.getRange(startRow, 5, 1, 3).merge().setValue('Expense Allocation').setFontWeight('bold').setHorizontalAlignment('center');
+
+  // Row 2: thin spacer (leave blank)
+
+  // Row 3: Co-op Name
+  sheet.getRange(startRow + 2, 1).setValue('Co-op Name').setFontWeight('bold');
+  sheet.getRange(startRow + 2, 2, 1, 2).merge().setValue(coopNameL);
+  sheet.getRange(startRow + 2, 5).setValue('Co-op Name').setFontWeight('bold');
+  sheet.getRange(startRow + 2, 6, 1, 2).merge().setValue(coopNameR ?? coopNameL);
+
+  // Row 4: Payee Name
+  sheet.getRange(startRow + 3, 1).setValue('Payee Name').setFontWeight('bold');
+  sheet.getRange(startRow + 3, 2, 1, 2).merge().setValue(payeeL);
+  sheet.getRange(startRow + 3, 5).setValue('Payee Name').setFontWeight('bold');
+  sheet.getRange(startRow + 3, 6, 1, 2).merge().setValue(payeeR ?? '');
+
+  // Row 5: spacer
+
+  // Row 6: Column headers
+  const headerRow = startRow + 5;
+  sheet.getRange(headerRow, 1).setValue('Account #').setFontWeight('bold');
+  sheet.getRange(headerRow, 2).setValue('Expense Type').setFontWeight('bold');
+  sheet.getRange(headerRow, 3).setValue('Amount').setFontWeight('bold').setHorizontalAlignment('right');
+  sheet.getRange(headerRow, 5).setValue('Account #').setFontWeight('bold');
+  sheet.getRange(headerRow, 6).setValue('Expense Type').setFontWeight('bold');
+  sheet.getRange(headerRow, 7).setValue('Amount').setFontWeight('bold').setHorizontalAlignment('right');
+
+  // Expense code rows (rows 7 onward)
+  let currentRow = startRow + 6;
+  for (const entry of EXPENSE_FORM_ROWS) {
+    if (!entry) {
+      // blank spacer row
+      currentRow += 1;
+      continue;
     }
+    const [code, label] = entry;
+    const amtL = categoryCodeL === code ? amountL : '';
+    const amtR = categoryCodeR === code ? (amountR ?? '') : '';
+
+    sheet.getRange(currentRow, 1).setValue(code);
+    sheet.getRange(currentRow, 2).setValue(label);
+    sheet.getRange(currentRow, 3).setValue(amtL).setHorizontalAlignment('right');
+    sheet.getRange(currentRow, 5).setValue(code);
+    sheet.getRange(currentRow, 6).setValue(label);
+    sheet.getRange(currentRow, 7).setValue(amtR).setHorizontalAlignment('right');
+    currentRow += 1;
+  }
+
+  // Reserve and Other rows
+  sheet.getRange(currentRow, 1).setValue('Reserve: Specify-');
+  sheet.getRange(currentRow, 2, 1, 2).merge();
+  sheet.getRange(currentRow, 5).setValue('Reserve: Specify-');
+  sheet.getRange(currentRow, 6, 1, 2).merge();
+  currentRow += 1;
+
+  sheet.getRange(currentRow, 1).setValue('Other: Specify-');
+  sheet.getRange(currentRow, 2, 1, 2).merge();
+  sheet.getRange(currentRow, 5).setValue('Other: Specify-');
+  sheet.getRange(currentRow, 6, 1, 2).merge();
+  currentRow += 2; // blank row before footer
+
+  // Footer: Ck#, Date, Amount $
+  sheet.getRange(currentRow, 1).setValue('Ck#').setFontWeight('bold');
+  sheet.getRange(currentRow, 2).setValue(checkL);
+  sheet.getRange(currentRow, 3).setValue(amountL).setHorizontalAlignment('right');
+  sheet.getRange(currentRow, 5).setValue('Ck#').setFontWeight('bold');
+  sheet.getRange(currentRow, 6).setValue(checkR ?? '');
+  sheet.getRange(currentRow, 7).setValue(amountR ?? '').setHorizontalAlignment('right');
+  currentRow += 1;
+
+  sheet.getRange(currentRow, 1).setValue('Date').setFontWeight('bold');
+  sheet.getRange(currentRow, 2).setValue(dateL);
+  sheet.getRange(currentRow, 5).setValue('Date').setFontWeight('bold');
+  sheet.getRange(currentRow, 6).setValue(dateR ?? '');
+  currentRow += 1;
+
+  sheet.getRange(currentRow, 1).setValue('Amount $').setFontWeight('bold');
+  sheet.getRange(currentRow, 3).setValue(amountL).setHorizontalAlignment('right');
+  sheet.getRange(currentRow, 5).setValue('Amount $').setFontWeight('bold');
+  sheet.getRange(currentRow, 7).setValue(amountR ?? '').setHorizontalAlignment('right');
+}
+
+function applyFormPageSetup(sheet: GoogleAppsScript.Spreadsheet.Sheet): void {
+  sheet.setHiddenGridlines(true);
+  // Paper size and orientation are handled via the PDF export URL parameters.
+}
+
+function exportSheetAsPdf(
+  spreadsheetId: string,
+  filename: string,
+  folder: GoogleAppsScript.Drive.Folder,
+): void {
+  const url =
+    `https://docs.google.com/spreadsheets/d/${spreadsheetId}/export` +
+    `?format=pdf&size=letter&portrait=false&fitw=true&gridlines=false&printtitle=false&sheetnames=false`;
+
+  const response = UrlFetchApp.fetch(url, {
+    headers: { Authorization: `Bearer ${ScriptApp.getOAuthToken()}` },
+    muteHttpExceptions: true,
   });
 
-  return keys;
-}
-
-function buildTransactionKeyFromExistingRow(row: unknown[]): string | null {
-  const accountNumber = toTrimmedString(row[0]);
-  const postDate = parseDateValue(row[1] as string | Date);
-  if (!postDate) {
-    return null;
+  if (response.getResponseCode() !== 200) {
+    throw new Error(`PDF export failed (HTTP ${response.getResponseCode()}) for "${filename}".`);
   }
-  const checkNumber = toTrimmedString(row[2]);
-  const description = toTrimmedString(row[3]);
-  const debit = coerceNumber(row[4]);
-  const credit = coerceNumber(row[5]);
 
-  return buildTransactionKey(accountNumber, postDate, description, debit, credit, checkNumber);
+  const blob = response.getBlob().setName(`${filename}.pdf`);
+  folder.createFile(blob);
 }
+
+// ─── Key Builders ──────────────────────────────────────────────────────────
 
 function buildTransactionKey(
   accountNumber: string,
@@ -898,6 +1240,57 @@ function buildTransactionKey(
     credit.toFixed(2),
   ].join('|');
 }
+
+function buildReconciliationKey(
+  postDate: Date,
+  description: string,
+  debit: number,
+  credit: number,
+): string {
+  return [
+    formatDateKey(normalizeDate(postDate)),
+    normalizeDescription(description),
+    debit.toFixed(2),
+    credit.toFixed(2),
+  ].join('|');
+}
+
+// ─── Formatting Helpers ────────────────────────────────────────────────────
+
+function formatExportDate(date: Date): string {
+  const y = date.getFullYear();
+  const m = `${date.getMonth() + 1}`.padStart(2, '0');
+  const d = `${date.getDate()}`.padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function formatSheetDate(date: Date | null): string {
+  if (!date) return '';
+  return formatExportDate(date);
+}
+
+function formatCurrency(value: number): string {
+  return value === 0 ? '' : value.toFixed(2);
+}
+
+// ─── Header / CSV Helpers ──────────────────────────────────────────────────
+
+function buildHeaderIndex(headerRow: string[]): HeaderIndexMap {
+  const map: HeaderIndexMap = new Map();
+  headerRow.forEach((label, index) => {
+    map.set(label.trim(), index);
+  });
+  return map;
+}
+
+function validateSourceHeaders(headerIndex: HeaderIndexMap): void {
+  const missing = SOURCE_TRANSACTION_HEADERS.filter((column) => !headerIndex.has(column));
+  if (missing.length > 0) {
+    throw new Error(`Missing required column(s): ${missing.join(', ')}`);
+  }
+}
+
+// ─── Normalization Helpers ─────────────────────────────────────────────────
 
 function normalizeDescriptionKey(value: string): string {
   return normalizeDescription(value);
@@ -922,7 +1315,7 @@ function formatDateKey(date: Date): string {
   return `${year}-${month}-${day}`;
 }
 
-function parseDateValue(input: string | Date): Date | null {
+function parseDateValue(input: string | Date | unknown): Date | null {
   if (input instanceof Date && !Number.isNaN(input.getTime())) {
     return normalizeDate(input);
   }
@@ -976,6 +1369,10 @@ function parseMoneyValue(input: string | number, allowBlank = false): number {
   }
 
   return isNegative ? -numeric : numeric;
+}
+
+function isDepositTransaction(debit: number, credit: number): boolean {
+  return Math.abs(credit) > 0 && Math.abs(debit) === 0;
 }
 
 function toTrimmedString(value: unknown): string {
